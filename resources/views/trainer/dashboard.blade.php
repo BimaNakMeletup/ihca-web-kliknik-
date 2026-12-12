@@ -1,131 +1,140 @@
 @extends('layouts.app')
 
-@section('title', 'Dashboard Trainer')
+@section('title', 'Tugas Hari Ini')
 
 @section('content')
-<div class="max-w-7xl mx-auto">
-    <h1 class="text-4xl font-extrabold text-gray-900 mb-2">Selamat Datang, Trainer! 👩‍⚕️</h1>
-    <p class="text-lg text-gray-600 mb-8">Ini adalah daftar tugas Anda untuk hari ini, {{ \Carbon\Carbon::now()->translatedFormat('l, d F Y') }}.</p>
-
-    {{-- Kartu Ringkasan Tugas Hari Ini --}}
-    @php
-        $tasksTodayCount = $todaySessions->count();
-        $totalEarningsEstimate = $todaySessions->sum('price_paid'); // Estimasi hanya untuk sesi hari ini
-    @endphp
-    
-    <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-10">
-        {{-- Total Sesi Hari Ini --}}
-        <div class="bg-white p-6 rounded-xl shadow-xl border-t-4 border-orange-500">
-            <div class="text-sm font-medium text-orange-600">Total Tugas Hari Ini</div>
-            <p class="text-4xl font-extrabold mt-1">{{ $tasksTodayCount }}</p>
-            <p class="text-gray-500 text-sm mt-1">Sesi yang perlu dilaksanakan hari ini</p>
-        </div>
-        
-        {{-- Estimasi Pendapatan --}}
-        <div class="bg-white p-6 rounded-xl shadow-xl border-t-4 border-green-500">
-            <div class="text-sm font-medium text-green-600">Estimasi Pendapatan Sesi</div>
-            <p class="text-3xl font-extrabold mt-1">Rp{{ number_format($totalEarningsEstimate, 0, ',', '.') }}</p>
-            <p class="text-gray-500 text-sm mt-1">Estimasi jika semua sesi hari ini diselesaikan</p>
+<div class="space-y-8">
+    <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-line pb-6">
+        <div>
+            <h1 class="font-display text-2xl sm:text-3xl font-semibold text-ink">
+                Jadwal Tugas Terapis
+            </h1>
+            <p class="text-sm text-muted mt-1">
+                {{ \Carbon\Carbon::now()->translatedFormat('l, d F Y') }} — Tandai sesi yang telah tuntas agar tagihan pasien terbuka.
+            </p>
         </div>
 
-        {{-- Status Keuangan --}}
-        <div class="bg-white p-6 rounded-xl shadow-xl border-t-4 border-purple-500">
-            <div class="text-sm font-medium text-purple-600">Status Keuangan</div>
-            <p class="text-lg font-bold mt-2">Menunggu Audit Admin</p>
-            <p class="text-gray-500 text-sm mt-1">Sesi yang ditandai selesai akan masuk audit.</p>
-        </div>
+        <dl class="flex flex-wrap gap-6 text-sm tabular-nums">
+            <div>
+                <dt class="text-xs text-muted">Hari ini</dt>
+                <dd class="font-semibold text-lg text-ink">{{ $todaySessions->count() }} sesi</dd>
+            </div>
+            <div class="border-l border-line pl-6">
+                <dt class="text-xs text-muted">Mendatang</dt>
+                <dd class="font-semibold text-lg text-ink">{{ $futureSessions->count() }} sesi</dd>
+            </div>
+            <div class="border-l border-line pl-6">
+                <dt class="text-xs text-muted">Menunggu pelunasan</dt>
+                <dd class="font-semibold text-lg text-ink">{{ $awaitingPaymentCount }} sesi</dd>
+            </div>
+        </dl>
     </div>
 
+    {{-- Sesi Hari Ini (Fokus Utama Layar) --}}
+    <section class="space-y-3">
+        <h2 class="text-base font-semibold text-ink">Sesi Hari Ini</h2>
 
-    {{-- ============================================= --}}
-    {{-- TABEL 1: JADWAL HARI INI --}}
-    {{-- ============================================= --}}
-    <h2 class="text-2xl font-bold text-gray-800 mb-4 flex items-center">
-        <span class="text-3xl mr-2">🎯</span> Tugas Prioritas Hari Ini
-    </h2>
+        @if ($todaySessions->isEmpty())
+            <div class="bg-surface border border-line rounded-[10px] p-8 text-center space-y-1.5">
+                <p class="text-sm font-medium text-ink">Tidak ada sesi terkonfirmasi untuk hari ini.</p>
+                <p class="text-xs text-muted">
+                    Periksa <a href="{{ route('trainer.schedule') }}" class="text-accent font-medium hover:underline">jadwal mendatang</a> atau ajukan izin bila berhalangan pada hari berikutnya.
+                </p>
+            </div>
+        @else
+            <div class="bg-surface border border-line rounded-[10px] overflow-x-auto">
+                <table class="min-w-full divide-y divide-line text-sm">
+                    <thead class="bg-subtle/60 text-left text-xs font-medium text-muted">
+                        <tr>
+                            <th class="px-5 py-3.5">Jam Sesi</th>
+                            <th class="px-5 py-3.5">Pasien</th>
+                            <th class="px-5 py-3.5">Layanan</th>
+                            <th class="px-5 py-3.5">Tarif Sesi</th>
+                            <th class="px-5 py-3.5 text-right">Penyelesaian</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-line">
+                        @foreach ($todaySessions as $session)
+                            <tr>
+                                <td class="px-5 py-4 whitespace-nowrap font-semibold text-ink tabular-nums">
+                                    {{ \Carbon\Carbon::parse($session->schedule->start_time)->format('H:i') }} WIB
+                                </td>
+                                <td class="px-5 py-4 whitespace-nowrap">
+                                    <div class="font-medium text-ink">{{ $session->user->name ?? '-' }}</div>
+                                    @if($session->user?->phone)
+                                        <div class="text-xs text-muted tabular-nums">{{ $session->user->phone }}</div>
+                                    @endif
+                                </td>
+                                <td class="px-5 py-4">
+                                    <div class="text-ink">{{ $session->subService->name ?? '-' }}</div>
+                                    @if($session->subService?->service)
+                                        <div class="text-xs text-muted">{{ $session->subService->service->name }}</div>
+                                    @endif
+                                </td>
+                                <td class="px-5 py-4 whitespace-nowrap font-medium text-ink tabular-nums">
+                                    Rp{{ number_format($session->price_paid, 0, ',', '.') }}
+                                </td>
+                                <td class="px-5 py-4 whitespace-nowrap text-right">
+                                    <form action="{{ route('trainer.sessions.complete', $session) }}" method="POST"
+                                          onsubmit="return confirm('Tandai sesi perawatan untuk {{ addslashes($session->user->name ?? 'pasien') }} sebagai selesai?');">
+                                        @csrf
+                                        <button type="submit"
+                                                class="bg-accent hover:bg-accent-hover text-white text-xs font-semibold px-3.5 py-2 rounded-lg transition-colors">
+                                            Tandai Selesai
+                                        </button>
+                                    </form>
+                                </td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        @endif
+    </section>
 
-    @if ($todaySessions->isEmpty())
-        <div class="text-center py-8 bg-white rounded-xl shadow-lg border mb-8">
-            <h3 class="text-xl font-semibold text-gray-700">Waktunya Santai!</h3>
-            <p class="text-gray-500 mt-2">Tidak ada sesi yang ditugaskan kepada Anda hari ini.</p>
+    {{-- Sesi Hari Berikutnya --}}
+    <section class="space-y-3">
+        <div class="flex items-center justify-between">
+            <h2 class="text-base font-semibold text-ink">Penugasan Hari Berikutnya</h2>
+            @if($futureSessions->count() > 5)
+                <a href="{{ route('trainer.schedule') }}" class="text-xs font-medium text-accent hover:underline">
+                    Lihat semua ({{ $futureSessions->count() }})
+                </a>
+            @endif
         </div>
-    @else
-        <div class="shadow overflow-hidden border-b border-gray-200 sm:rounded-lg mb-8">
-            <table class="min-w-full divide-y divide-gray-200">
-                <thead class="bg-orange-50">
-                    <tr>
-                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">Waktu Sesi</th>
-                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">Pelanggan</th>
-                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">Layanan</th>
-                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">Harga Sesi</th>
-                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">Aksi</th>
-                    </tr>
-                </thead>
-                <tbody class="bg-white divide-y divide-gray-100">
-                    @foreach ($todaySessions as $session)
-                    <tr>
-                        <td class="px-6 py-4 whitespace-nowrap text-sm font-semibold text-orange-600">
-                            {{ \Carbon\Carbon::parse($session->schedule->start_time)->format('H:i') }}
-                        </td>
-                        <td class="px-6 py-4 whitespace-nowrap text-sm font-medium">{{ $session->user->name }}</td>
-                        <td class="px-6 py-4 whitespace-nowrap text-sm">{{ $session->subService->name }}</td>
-                        <td class="px-6 py-4 whitespace-nowrap text-sm font-bold text-red-600">
-                            Rp{{ number_format($session->price_paid, 0, ',', '.') }}
-                        </td>
-                        <td class="px-6 py-4 whitespace-nowrap text-sm">
-                            <form action="{{ route('trainer.sessions.complete', $session) }}" method="POST" onsubmit="return confirm('Yakin sesi ini sudah selesai dilaksanakan? Status akan berubah ke Audit.');">
-                                @csrf
-                                <button type="submit" class="bg-indigo-600 text-white px-3 py-1 rounded-lg text-xs hover:bg-indigo-700 shadow-md">
-                                    Tandai Selesai
-                                </button>
-                            </form>
-                        </td>
-                    </tr>
-                    @endforeach
-                </tbody>
-            </table>
-        </div>
-    @endif
-    
-    
-    {{-- ============================================= --}}
-    {{-- TABEL 2: JADWAL YANG AKAN DATANG --}}
-    {{-- ============================================= --}}
-    <h2 class="text-2xl font-bold text-gray-800 mb-4 mt-8 flex items-center">
-        <span class="text-3xl mr-2">📅</span> Tugas Akan Datang (Total {{ $futureSessions->count() }})
-    </h2>
 
-    @if ($futureSessions->isEmpty())
-        <div class="text-center py-8 bg-white rounded-xl shadow-lg border">
-            <p class="text-gray-500">Tidak ada tugas yang dijadwalkan setelah hari ini.</p>
-        </div>
-    @else
-        <div class="shadow overflow-hidden border-b border-gray-200 sm:rounded-lg">
-            <table class="min-w-full divide-y divide-gray-200">
-                <thead class="bg-gray-100">
-                    <tr>
-                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">Tanggal</th>
-                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">Waktu Sesi</th>
-                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">Pelanggan</th>
-                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">Layanan</th>
-                    </tr>
-                </thead>
-                <tbody class="bg-white divide-y divide-gray-100">
-                    @foreach ($futureSessions as $session)
-                    <tr>
-                        <td class="px-6 py-4 whitespace-nowrap text-sm font-semibold">
-                            {{ \Carbon\Carbon::parse($session->booking_date)->format('d M Y') }}
-                        </td>
-                        <td class="px-6 py-4 whitespace-nowrap text-sm font-semibold text-gray-700">
-                            {{ \Carbon\Carbon::parse($session->schedule->start_time)->format('H:i') }}
-                        </td>
-                        <td class="px-6 py-4 whitespace-nowrap text-sm">{{ $session->user->name }}</td>
-                        <td class="px-6 py-4 whitespace-nowrap text-sm">{{ $session->subService->name }}</td>
-                    </tr>
-                    @endforeach
-                </tbody>
-            </table>
-        </div>
-    @endif
+        @if ($futureSessions->isEmpty())
+            <div class="bg-surface border border-line rounded-[10px] p-6 text-sm text-muted">
+                Belum ada penugasan terjadwal setelah hari ini.
+            </div>
+        @else
+            <div class="bg-surface border border-line rounded-[10px] overflow-x-auto">
+                <table class="min-w-full divide-y divide-line text-sm">
+                    <thead class="bg-subtle/60 text-left text-xs font-medium text-muted">
+                        <tr>
+                            <th class="px-5 py-3">Tanggal</th>
+                            <th class="px-5 py-3">Jam Sesi</th>
+                            <th class="px-5 py-3">Pasien</th>
+                            <th class="px-5 py-3">Layanan</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-line">
+                        @foreach ($futureSessions->take(8) as $session)
+                            <tr>
+                                <td class="px-5 py-3.5 whitespace-nowrap font-medium text-ink tabular-nums">
+                                    {{ \Carbon\Carbon::parse($session->booking_date)->translatedFormat('d M Y') }}
+                                </td>
+                                <td class="px-5 py-3.5 whitespace-nowrap text-muted tabular-nums">
+                                    {{ \Carbon\Carbon::parse($session->schedule->start_time)->format('H:i') }} WIB
+                                </td>
+                                <td class="px-5 py-3.5 text-ink">{{ $session->user->name ?? '-' }}</td>
+                                <td class="px-5 py-3.5 text-muted">{{ $session->subService->name ?? '-' }}</td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        @endif
+    </section>
 </div>
 @endsection

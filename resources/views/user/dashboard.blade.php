@@ -1,193 +1,208 @@
 @extends('layouts.app')
 
-@section('title', 'Katalog Layanan & Harga')
+@section('title', 'Ringkasan & Tarif')
 
 @section('content')
-<div class="max-w-7xl mx-auto">
+@php
+    $unpaidBookings = $activeBookings->where('status', 'pending_payment');
+    $nonEmptyServices = $services->filter(fn ($s) => $s->subServices->isNotEmpty())->values();
+    $statusLabels = [
+        'requested' => ['label' => 'Menunggu Konfirmasi', 'class' => 'bg-amber-50 text-amber-800 border-amber-200'],
+        'confirmed' => ['label' => 'Terkonfirmasi', 'class' => 'bg-accent-soft text-accent border-accent/30'],
+        'pending_payment' => ['label' => 'Menunggu Pembayaran', 'class' => 'bg-orange-50 text-orange-800 border-orange-200'],
+        'paid' => ['label' => 'Menunggu Verifikasi Klinik', 'class' => 'bg-sky-50 text-sky-800 border-sky-200'],
+    ];
+@endphp
 
-    <h1 class="text-4xl font-extrabold text-gray-900 mb-2">👶 Katalog Layanan & Harga Kami</h1>
-    <p class="text-lg text-gray-600 mb-8">Pilih layanan yang sesuai, kemudian klik tombol di bawah untuk membuat janji temu.</p>
+<div class="space-y-8">
 
-    {{-- Container Utama Accordion --}}
-    <div class="space-y-6">
-        
-        {{-- ========================================================================= --}}
-        {{-- KATEGORI 1: TREATMENT BABY (Usia 0 - 24 Bulan) --}}
-        {{-- ========================================================================= --}}
-        <div x-data="{ open: true }" class="bg-white rounded-xl shadow-xl border border-blue-200 overflow-hidden">
-            <header @click="open = !open" class="cursor-pointer bg-blue-600 text-white px-6 py-4 flex justify-between items-center transition duration-200 hover:bg-blue-700">
-                <h3 class="text-xl font-bold">🧸 1. Treatment Baby (Layanan Bayi & Anak)</h3>
-                <span x-text="open ? '▲' : '▼'" class="text-lg font-bold"></span>
-            </header>
-            <div x-show="open" x-collapse>
-                <div class="p-6">
-                    <p class="text-gray-700 mb-4 text-sm">Layanan perawatan dasar untuk bayi 0 hingga 24 bulan, termasuk stimulasi, pijat, dan kebersihan harian.</p>
-                    
-                    <div class="space-y-4">
-                        {{-- SUB-SECTION: Layanan Reguler --}}
-                        <div class="border rounded-lg p-4 bg-blue-50">
-                            <h4 class="font-bold text-lg text-blue-800 mb-2">Layanan Bayi & Anak</h4>
-                            <div class="overflow-x-auto">
-                                <table class="min-w-full text-sm">
-                                    <tbody>
-                                        <tr class="border-b"><td class="py-1">Baby Massage (0–12 bulan)</td><td class="py-1 font-semibold text-right text-red-600">Rp65.000</td></tr>
-                                        <tr class="border-b"><td class="py-1">Baby Massage (13–24 bulan)</td><td class="py-1 font-semibold text-right text-red-600">Rp70.000</td></tr>
-                                        <tr class="border-b"><td class="py-1">Baby Spa 2 (M+S+G)</td><td class="py-1 font-semibold text-right text-red-600">Rp165.000</td></tr>
-                                        <tr class="border-b"><td class="py-1">Pediatric Massage (Baby)</td><td class="py-1 font-semibold text-right text-red-600">Rp90.000</td></tr>
-                                        <tr><td class="py-1">Baby Gym</td><td class="py-1 font-semibold text-right text-red-600">Rp40.000</td></tr>
-                                    </tbody>
-                                </table>
+    <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-line pb-5">
+        <div>
+            <h1 class="font-display text-2xl font-bold text-ink">
+                Selamat datang, {{ Auth::user()->name }}
+            </h1>
+            <p class="text-sm text-muted mt-1">
+                Pantau status kunjungan aktif atau pilih layanan untuk menjadwalkan sesi baru.
+            </p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+            <a href="{{ route('schedule.index') }}"
+               class="inline-flex items-center justify-center bg-surface hover:bg-subtle text-ink border border-line font-medium px-4 py-2 rounded-md text-sm transition-colors">
+                Cek Kuota 7 Hari
+            </a>
+            <a href="{{ route('user.booking.create') }}"
+               class="inline-flex items-center justify-center bg-accent hover:bg-accent-hover text-white font-semibold px-4 py-2 rounded-md text-sm transition-colors">
+                Buat Janji Temu
+            </a>
+        </div>
+    </div>
+
+    {{-- Tagihan Menunggu Pembayaran (Prioritas Utama jika Ada) --}}
+    @if($unpaidBookings->isNotEmpty())
+        <section class="bg-orange-50/70 border border-orange-200 rounded-[10px] p-5 space-y-3">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                    <h2 class="text-sm font-semibold text-orange-950">
+                        {{ $unpaidBookings->count() }} sesi perawatan telah selesai dan menunggu konfirmasi pembayaran
+                    </h2>
+                    <p class="text-xs text-orange-800 mt-0.5">
+                        Selesaikan pembayaran di bawah ini agar admin klinik dapat menutup transaksi kunjungan Anda.
+                    </p>
+                </div>
+                <a href="{{ route('user.booking.index') }}" class="text-xs font-semibold text-orange-900 underline shrink-0">
+                    Lihat semua janji temu
+                </a>
+            </div>
+
+            <div class="divide-y divide-orange-200/70 bg-surface border border-orange-200 rounded-md">
+                @foreach($unpaidBookings as $item)
+                    <div class="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-sm">
+                        <div>
+                            <span class="font-medium text-ink">{{ $item->subService->name ?? 'Layanan' }}</span>
+                            <span class="text-muted text-xs ml-2 tabular-nums">
+                                {{ \Carbon\Carbon::parse($item->booking_date)->translatedFormat('d M Y') }}
+                                @if($item->schedule)
+                                    ({{ \Carbon\Carbon::parse($item->schedule->start_time)->format('H:i') }} WIB)
+                                @endif
+                            </span>
+                        </div>
+                        <div class="flex items-center gap-3">
+                            <span class="font-semibold text-ink tabular-nums">
+                                Rp{{ number_format($item->price_paid, 0, ',', '.') }}
+                            </span>
+                            <form action="{{ route('user.pay', $item) }}" method="POST">
+                                @csrf
+                                <button type="submit" class="bg-accent hover:bg-accent-hover text-white text-xs font-semibold px-3.5 py-1.5 rounded-md transition-colors">
+                                    Bayar Sekarang
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                @endforeach
+            </div>
+        </section>
+    @endif
+
+    {{-- Ringkasan Janji Temu Aktif --}}
+    @if($activeBookings->isNotEmpty())
+        <section class="space-y-3">
+            <div class="flex items-center justify-between">
+                <h2 class="text-base font-semibold text-ink">Janji Temu Aktif</h2>
+                <a href="{{ route('user.booking.index') }}" class="text-xs font-semibold text-accent hover:underline">
+                    Buka riwayat lengkap
+                </a>
+            </div>
+
+            <div class="bg-surface border border-line rounded-[10px] overflow-x-auto">
+                <table class="min-w-full divide-y divide-line text-sm">
+                    <thead class="bg-subtle/70 text-left text-xs font-semibold text-muted">
+                        <tr>
+                            <th class="px-4 py-3">Layanan</th>
+                            <th class="px-4 py-3">Tanggal & Sesi</th>
+                            <th class="px-4 py-3">Terapis</th>
+                            <th class="px-4 py-3">Status</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-line">
+                        @foreach($activeBookings->take(5) as $booking)
+                            @php
+                                $badge = $statusLabels[$booking->status] ?? ['label' => ucfirst($booking->status), 'class' => 'bg-subtle text-muted border-line'];
+                            @endphp
+                            <tr class="hover:bg-canvas/50 transition-colors">
+                                <td class="px-4 py-3 font-medium text-ink">
+                                    {{ $booking->subService->name ?? '-' }}
+                                </td>
+                                <td class="px-4 py-3 text-muted tabular-nums whitespace-nowrap">
+                                    {{ \Carbon\Carbon::parse($booking->booking_date)->translatedFormat('d M Y') }},
+                                    {{ $booking->schedule ? \Carbon\Carbon::parse($booking->schedule->start_time)->format('H:i') . ' WIB' : '-' }}
+                                </td>
+                                <td class="px-4 py-3 text-muted">
+                                    {{ $booking->status === 'requested' ? 'Menunggu penugasan' : ($booking->schedule->trainer->name ?? '-') }}
+                                </td>
+                                <td class="px-4 py-3 whitespace-nowrap">
+                                    <span class="inline-flex items-center px-2.5 py-0.5 rounded text-xs font-medium border {{ $badge['class'] }}">
+                                        {{ $badge['label'] }}
+                                    </span>
+                                </td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    @endif
+
+    {{-- Katalog Layanan Interaktif --}}
+    <section class="space-y-4" x-data="{ cat: 'all' }">
+        <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+            <div>
+                <h2 class="text-base font-semibold text-ink">Direktori Layanan & Tarif Klinik</h2>
+                <p class="text-xs text-muted mt-0.5">
+                    Pilih layanan untuk langsung memeriksa ketersediaan slot sesi.
+                </p>
+            </div>
+
+            @if($nonEmptyServices->count() > 1)
+                <div class="flex flex-wrap gap-1.5" role="tablist" aria-label="Filter kategori">
+                    <button type="button"
+                            @click="cat = 'all'"
+                            :class="cat === 'all' ? 'bg-harbor text-white font-semibold' : 'bg-surface text-muted hover:text-ink border border-line'"
+                            class="px-3 py-1.5 rounded-md text-xs transition-colors">
+                        Semua
+                    </button>
+                    @foreach($nonEmptyServices as $service)
+                        <button type="button"
+                                @click="cat = '{{ $service->id }}'"
+                                :class="cat === '{{ $service->id }}' ? 'bg-harbor text-white font-semibold' : 'bg-surface text-muted hover:text-ink border border-line'"
+                                class="px-3 py-1.5 rounded-md text-xs transition-colors">
+                            {{ $service->name }}
+                        </button>
+                    @endforeach
+                </div>
+            @endif
+        </div>
+
+        <div class="space-y-5">
+            @forelse($nonEmptyServices as $service)
+                <div x-show="cat === 'all' || cat === '{{ $service->id }}'"
+                     class="bg-surface border border-line rounded-[10px] overflow-hidden">
+                    <div class="px-5 py-3 bg-subtle/60 border-b border-line flex items-center justify-between">
+                        <h3 class="font-semibold text-sm text-ink">{{ $service->name }}</h3>
+                        <span class="text-xs text-muted tabular-nums">{{ $service->subServices->count() }} layanan</span>
+                    </div>
+
+                    <div class="divide-y divide-line">
+                        @foreach($service->subServices as $sub)
+                            <div class="px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-canvas/50 transition-colors">
+                                <div>
+                                    <div class="text-sm font-medium text-ink">{{ $sub->name }}</div>
+                                    @if($sub->age_range || $sub->package_duration)
+                                        <div class="text-xs text-muted mt-0.5">
+                                            @if($sub->age_range) Rentang usia {{ $sub->age_range }}@endif{{ ($sub->age_range && $sub->package_duration) ? ', ' : '' }}@if($sub->package_duration)paket {{ $sub->package_duration }} berturut-turut @endif
+                                        </div>
+                                    @endif
+                                </div>
+
+                                <div class="flex items-center justify-between sm:justify-end gap-4">
+                                    <span class="text-sm font-semibold text-ink tabular-nums">
+                                        Rp{{ number_format($sub->price, 0, ',', '.') }}
+                                    </span>
+                                    <a href="{{ route('user.booking.create', ['sub_service_id' => $sub->id]) }}"
+                                       class="text-xs font-semibold text-accent hover:bg-accent-soft border border-accent/30 px-3 py-1.5 rounded-md transition-colors shrink-0">
+                                        Pilih Jadwal
+                                    </a>
+                                </div>
                             </div>
-                        </div>
-
-                        {{-- SUB-SECTION: Paket Bapil --}}
-                        <div class="border rounded-lg p-4 bg-red-50">
-                            <h4 class="font-bold text-lg text-red-800 mb-2 flex items-center gap-2">👶 Paket Bapil (Bayi Pilek)</h4>
-                            <table class="min-w-full text-sm">
-                                <tbody>
-                                    <tr class="border-b"><td class="py-1">Paket Bapil Lengkap (Uap, Infrared, Pijat)</td><td class="py-1 font-semibold text-right text-red-600">Rp150.000</td></tr>
-                                    <tr class="border-b"><td class="py-1">Paket Bapil Hemat (Uap, Infrared, Pijat)</td><td class="py-1 font-semibold text-right text-red-600">Rp130.000</td></tr>
-                                    <tr><td class="py-1">Uap (Nebulizer) saja</td><td class="py-1 font-semibold text-right text-red-600">Rp50.000</td></tr>
-                                </tbody>
-                            </table>
-                        </div>
+                        @endforeach
                     </div>
                 </div>
-            </div>
-        </div>
-
-        {{-- ========================================================================= --}}
-        {{-- KATEGORI 2: KIDS TREATMENT (Usia 2 Tahun Ke Atas) --}}
-        {{-- ========================================================================= --}}
-        <div x-data="{ open: false }" class="bg-white rounded-xl shadow-xl border border-yellow-300 overflow-hidden">
-            <header @click="open = !open" class="cursor-pointer bg-yellow-600 text-white px-6 py-4 flex justify-between items-center transition duration-200 hover:bg-yellow-700">
-                <h3 class="text-xl font-bold">🪁 2. Kids Treatment (Anak 2+ Tahun)</h3>
-                <span x-text="open ? '▲' : '▼'" class="text-lg font-bold"></span>
-            </header>
-            <div x-show="open" x-collapse>
-                <div class="p-6">
-                    <p class="text-gray-700 mb-4 text-sm">Perawatan menyeluruh untuk anak 2 tahun ke atas, menunjang kesehatan dan kenyamanan.</p>
-                    
-                    <div class="space-y-4">
-                        <div class="border rounded-lg p-4 bg-yellow-50">
-                            <h4 class="font-bold text-lg text-yellow-800 mb-2">Harga Pijat & Spa Anak</h4>
-                            <table class="min-w-full text-sm">
-                                <tbody>
-                                    <tr class="border-b"><td class="py-1">Kids Massage (2–3 tahun)</td><td class="py-1 font-semibold text-right text-red-600">Rp80.000</td></tr>
-                                    <tr class="border-b"><td class="py-1">Kids Massage (4–5 tahun)</td><td class="py-1 font-semibold text-right text-red-600">Rp90.000</td></tr>
-                                    <tr class="border-b"><td class="py-1">Pediatric Massage (Anak)</td><td class="py-1 font-semibold text-right text-red-600">Rp100.000</td></tr>
-                                    <tr><td class="py-1">Kids Spa (Massage + Swim)</td><td class="py-1 font-semibold text-right text-red-600">Rp135.000</td></tr>
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
+            @empty
+                <div class="bg-surface border border-line rounded-[10px] p-8 text-center text-sm text-muted">
+                    Belum ada layanan yang terdaftar di katalog klinik.
                 </div>
-            </div>
+            @endforelse
         </div>
+    </section>
 
-        {{-- ========================================================================= --}}
-        {{-- KATEGORI 3: MOM TREATMENT (Ibu Hamil & Pascamelahirkan) --}}
-        {{-- ========================================================================= --}}
-        <div x-data="{ open: false }" class="bg-white rounded-xl shadow-xl border border-pink-200 overflow-hidden">
-            <header @click="open = !open" class="cursor-pointer bg-pink-600 text-white px-6 py-4 flex justify-between items-center transition duration-200 hover:bg-pink-700">
-                <h3 class="text-xl font-bold">🤱 3. Mom Treatment (Perawatan Ibu)</h3>
-                <span x-text="open ? '▲' : '▼'" class="text-lg font-bold"></span>
-            </header>
-            <div x-show="open" x-collapse>
-                <div class="p-6">
-                    <p class="text-gray-700 mb-4 text-sm">Dukungan komprehensif untuk masa kehamilan, menyusui, dan pemulihan pasca melahirkan.</p>
-                    
-                    <div class="space-y-4">
-                        <div class="border rounded-lg p-4 bg-pink-50">
-                            <h4 class="font-bold text-lg text-pink-800 mb-2">Pijat & Terapi Laktasi</h4>
-                            <table class="min-w-full text-sm">
-                                <tbody>
-                                    <tr class="border-b"><td class="py-1">Pijat Induksi Persalinan</td><td class="py-1 font-semibold text-right text-red-600">Rp100.000</td></tr>
-                                    <tr class="border-b"><td class="py-1">Pijat Laktasi</td><td class="py-1 font-semibold text-right text-red-600">Rp100.000 – Rp150.000</td></tr>
-                                    <tr class="border-b"><td class="py-1">Atasi Payudara Bengkak</td><td class="py-1 font-semibold text-right text-red-600">Rp190.000</td></tr>
-                                    <tr><td class="py-1">Post Natal Massage</td><td class="py-1 font-semibold text-right text-red-600">Rp175.000</td></tr>
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        {{-- ========================================================================= --}}
-        {{-- KATEGORI 4: TREATMENT PACKAGE (PAKET IBU) --}}
-        {{-- ========================================================================= --}}
-        <div x-data="{ open: false }" class="bg-white p-6 rounded-xl shadow-xl border border-purple-200 md:col-span-1 xl:col-span-2">
-             <header @click="open = !open" class="cursor-pointer bg-purple-600 text-white px-6 py-4 -mx-6 -mt-6 mb-4 flex justify-between items-center transition duration-200 hover:bg-purple-700">
-                <h3 class="text-xl font-bold">🎁 4. Paket Pascamelahirkan (Ibu)</h3>
-                <span x-text="open ? '▲' : '▼'" class="text-lg font-bold"></span>
-            </header>
-            <div x-show="open" x-collapse>
-                <p class="text-gray-700 mb-4 text-sm">Paket komprehensif untuk pemulihan optimal pasca melahirkan.</p>
-                <div class="grid md:grid-cols-3 gap-4 text-center">
-                    {{-- Paket Hemat --}}
-                    <div class="border rounded-lg p-3 bg-purple-50">
-                        <h4 class="font-bold text-purple-800 mb-2">Paket Hemat</h4>
-                        <div class="space-y-1">
-                            <p class="text-xs">Laktasi, Jahitan, Bengkung</p>
-                            <p class="font-bold text-red-600">Rp225.000 (1 Hari)</p>
-                            <p class="font-bold text-red-600">Rp920.000 (7 Hari)</p>
-                        </div>
-                    </div>
-                    {{-- Paket Lengkap --}}
-                     <div class="border rounded-lg p-3 bg-purple-100">
-                        <h4 class="font-bold text-purple-800 mb-2">Paket Lengkap</h4>
-                        <div class="space-y-1">
-                            <p class="text-xs">Hemat + Herbal Steam Bath</p>
-                            <p class="font-bold text-red-600">Rp260.000 (1 Hari)</p>
-                            <p class="font-bold text-red-600">Rp960.000 (7 Hari)</p>
-                        </div>
-                    </div>
-                    {{-- Paket Istimewa --}}
-                     <div class="border rounded-lg p-3 bg-purple-200">
-                        <h4 class="font-bold text-purple-800 mb-2">Paket Istimewa</h4>
-                        <div class="space-y-1">
-                            <p class="text-xs">Lengkap + Post Natal Massage</p>
-                            <p class="font-bold text-red-600">Rp425.000 (1 Hari)</p>
-                            <p class="font-bold text-red-600">Rp1.130.000 (7 Hari)</p>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        {{-- ========================================================================= --}}
-        {{-- KATEGORI 5: NEWBORN PACKAGE (PAKET BAYI BARU LAHIR) --}}
-        {{-- ========================================================================= --}}
-        <div x-data="{ open: false }" class="bg-white p-6 rounded-xl shadow-xl border border-teal-200">
-            <header @click="open = !open" class="cursor-pointer bg-teal-600 text-white px-6 py-4 -mx-6 -mt-6 mb-4 flex justify-between items-center transition duration-200 hover:bg-teal-700">
-                <h3 class="text-xl font-bold">🍼 5. Paket Newborn</h3>
-                <span x-text="open ? '▲' : '▼'" class="text-lg font-bold"></span>
-            </header>
-            <div x-show="open" x-collapse>
-                <p class="text-gray-700 mb-4 text-sm">Paket perawatan intensif untuk bayi baru lahir.</p>
-                <div class="border rounded-lg p-3 bg-teal-50 text-center">
-                    <h4 class="font-bold text-teal-800 mb-2">Harga Paket Newborn (7 Hari)</h4>
-                    <p class="font-semibold text-red-600">Hemat: Rp380.000</p>
-                    <p class="font-semibold text-red-600">Lengkap: Rp520.000</p>
-                    <p class="font-semibold text-red-600">Istimewa: Rp540.000</p>
-                </div>
-            </div>
-        </div>
-        
-    </div>
-    
-    <hr class="my-12 border-blue-200">
-
-    {{-- FINAL CALL TO ACTION (MENU BOOKING) --}}
-    <div class="bg-gradient-to-r from-blue-600 to-purple-600 p-8 rounded-2xl shadow-2xl text-white text-center transform hover:scale-[1.01] transition duration-500">
-        <h3 class="text-3xl font-extrabold mb-3">Siap Membuat Janji Temu?</h3>
-        <p class="text-lg mb-6 text-blue-100">Klik tombol di bawah untuk memilih layanan spesifik, tanggal, dan sesi.</p>
-        
-        <a href="{{ route('user.booking.create') }}" class="inline-flex items-center justify-center gap-3 bg-white text-blue-600 font-bold px-8 py-3 rounded-full text-xl shadow-lg hover:shadow-xl transition-all transform hover:translate-y-[-2px] hover:bg-gray-100">
-            <span class="text-2xl">🗓️</span>
-            Pilih Layanan & Jadwal Sekarang
-        </a>
-    </div>
 </div>
 @endsection

@@ -11,6 +11,10 @@
 /.phpunit.cache
 /.vscode
 /.zed
+/.agents
+/.claude
+/.gemini
+/.opencode
 /auth.json
 /node_modules
 /public/build

@@ -13,7 +13,7 @@ class Schedule extends Model
     // Relasi untuk menghitung booking aktif
     public function bookings()
     {
-        return $this->hasMany(Booking::class)->whereIn('status', ['requested', 'confirmed']);
+        return $this->hasMany(Booking::class)->whereNotIn('status', ['rejected', 'cancelled', 'failed']);
     }
 
     // Mengambil data Trainer dari tabel users

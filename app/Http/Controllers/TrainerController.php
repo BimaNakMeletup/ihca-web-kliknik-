@@ -2,94 +2,136 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Booking; 
-use App\Models\User;
-use App\Models\Schedule; 
+use App\Models\Booking;
+use App\Models\TrainerLeave;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Carbon\Carbon; // Pastikan Carbon di-import
 
 class TrainerController extends Controller
 {
-    // ID role Trainer (Ganti jika role ID Anda berbeda dari 3)
-    const TRAINER_ROLE_ID = 3; 
+    public function dashboard()
+    {
+        $trainerId = auth()->id();
+        $today = Carbon::today()->toDateString();
 
-    /**
-     * Menampilkan halaman dashboard Trainer dengan tugas hari ini.
-     * Metode ini dipanggil oleh route('trainer.dashboard').
-     */
-public function dashboard()
-{
-    $trainerId = auth()->id();
-    $today = Carbon::today()->toDateString();
+        $allUpcomingSessions = Booking::where('status', 'confirmed')
+            ->whereDate('booking_date', '>=', $today)
+            ->whereHas('schedule', fn ($q) => $q->where('trainer_id', $trainerId))
+            ->with(['user', 'subService.service', 'schedule.trainer'])
+            ->orderBy('booking_date', 'asc')
+            ->get();
 
-    // 1. Ambil SEMUA sesi yang akan datang (dari hari ini dan seterusnya)
-    $allUpcomingSessions = \App\Models\Booking::whereIn('status', ['confirmed', 'paid']) 
-        ->whereDate('booking_date', '>=', $today)
-        ->whereHas('schedule', fn($q) => $q->where('trainer_id', $trainerId))
-        ->with('user', 'subService', 'schedule.trainer')
-        ->orderBy('booking_date', 'asc')
-        ->get();
+        $todaySessions = $allUpcomingSessions->filter(fn ($b) => $b->booking_date === $today);
+        $futureSessions = $allUpcomingSessions->filter(fn ($b) => $b->booking_date !== $today);
 
-    // 2. Bagi koleksi menjadi DUA kelompok: Hari Ini dan Akan Datang
-    $todaySessions = $allUpcomingSessions->filter(fn($b) => $b->booking_date === $today);
-    $futureSessions = $allUpcomingSessions->filter(fn($b) => $b->booking_date !== $today);
-        
-    // Variabel yang dikirim: $todaySessions dan $futureSessions
-    return view('trainer.dashboard', compact('todaySessions', 'futureSessions'));
-}
-    
-    /**
-     * Trainer menandai sesi yang telah selesai dilaksanakan, mengubah status menjadi 
-     * pending_payment untuk audit keuangan (Sesuai permintaan user).
-     * Metode ini dipanggil oleh route('trainer.sessions.complete').
-     */
+        $awaitingPaymentCount = Booking::whereIn('status', ['pending_payment', 'paid'])
+            ->whereHas('schedule', fn ($q) => $q->where('trainer_id', $trainerId))
+            ->count();
+
+        $completedCount = Booking::where('status', 'completed')
+            ->whereHas('schedule', fn ($q) => $q->where('trainer_id', $trainerId))
+            ->count();
+
+        return view('trainer.dashboard', compact(
+            'todaySessions',
+            'futureSessions',
+            'awaitingPaymentCount',
+            'completedCount'
+        ));
+    }
+
     public function markAsCompleted(Booking $booking)
     {
-        // Hanya izinkan jika statusnya CONFIRMED atau PAID
-        if ($booking->status === 'confirmed' || $booking->status === 'paid') {
-            
-            DB::beginTransaction();
-            try {
-                // Ubah status ke pending_payment (Audit Keuangan Pasca-Layanan)
-                $booking->status = 'pending_payment'; 
-                $booking->save();
-                
-                DB::commit();
-                return back()->with('success', 'Sesi berhasil ditandai selesai. Status kini "Menunggu Pembayaran/Audit".');
-                
-            } catch (\Exception $e) {
-                DB::rollBack();
-                return back()->with('error', 'Gagal menyelesaikan sesi.');
-            }
+        if (!$booking->schedule || (int) $booking->schedule->trainer_id !== (int) auth()->id()) {
+            abort(403);
         }
-        return back()->with('error', 'Sesi hanya bisa diselesaikan jika berstatus Confirmed atau Paid.');
+
+        if ($booking->status !== 'confirmed') {
+            return back()->with('error', 'Hanya sesi berstatus terkonfirmasi yang dapat ditandai selesai.');
+        }
+
+        DB::beginTransaction();
+        try {
+            $booking->update(['status' => 'pending_payment']);
+            DB::commit();
+
+            return back()->with('success', 'Sesi ditandai selesai. Tagihan pembayaran kini terbuka untuk pelanggan.');
+        } catch (\Exception $e) {
+            DB::rollBack();
+            return back()->with('error', 'Gagal memperbarui status sesi.');
+        }
     }
 
-    // --- METODE LAINNYA (Sesuai Struktur Sidebar dan Routing) ---
-    
-    // Metode ini hanya placeholder, biasanya memuat view sessions yang sama dengan dashboard
     public function sessions()
     {
-        return $this->dashboard(); // Menggunakan logic dashboard untuk menampilkan sesi hari ini
+        return redirect()->route('trainer.dashboard');
     }
-    
+
     public function schedule()
     {
-        // Placeholder untuk kalender/jadwal mingguan trainer
-        return view('trainer.schedule');
+        $trainerId = auth()->id();
+        $today = Carbon::today()->toDateString();
+
+        $upcomingByDate = Booking::where('status', 'confirmed')
+            ->whereDate('booking_date', '>=', $today)
+            ->whereHas('schedule', fn ($q) => $q->where('trainer_id', $trainerId))
+            ->with(['user', 'subService.service', 'schedule'])
+            ->orderBy('booking_date', 'asc')
+            ->get()
+            ->groupBy('booking_date');
+
+        $upcomingLeaves = TrainerLeave::where('trainer_id', $trainerId)
+            ->whereDate('end_date', '>=', $today)
+            ->orderBy('start_date', 'asc')
+            ->get();
+
+        return view('trainer.schedule', compact('upcomingByDate', 'upcomingLeaves'));
     }
 
     public function history()
     {
-        // Menampilkan riwayat sesi trainer yang sudah completed/cancelled
         $trainerId = auth()->id();
-        $historySessions = Booking::whereIn('status', ['completed', 'cancelled', 'rejected'])
-            ->whereHas('schedule', fn($q) => $q->where('trainer_id', $trainerId))
-            ->with('user', 'subService', 'schedule.trainer')
+        $historySessions = Booking::whereIn('status', ['pending_payment', 'paid', 'completed', 'cancelled', 'rejected'])
+            ->whereHas('schedule', fn ($q) => $q->where('trainer_id', $trainerId))
+            ->with(['user', 'subService.service', 'schedule'])
             ->orderBy('booking_date', 'desc')
+            ->orderBy('id', 'desc')
             ->get();
-            
+
         return view('trainer.history', compact('historySessions'));
+    }
+
+    public function createLeaveForm()
+    {
+        $myLeaves = TrainerLeave::where('trainer_id', auth()->id())
+            ->orderBy('created_at', 'desc')
+            ->get();
+
+        return view('trainer.leaves.create', compact('myLeaves'));
+    }
+
+    public function storeLeave(Request $request)
+    {
+        $validated = $request->validate([
+            'start_date' => 'required|date|after_or_equal:today',
+            'end_date' => 'required|date|after_or_equal:start_date',
+            'reason' => 'required|string|max:1000',
+            'photo' => 'required|image|mimes:jpg,jpeg,png,webp|max:2048',
+        ]);
+
+        $photoPath = $request->file('photo')->store('leaves', 'public');
+
+        TrainerLeave::create([
+            'trainer_id' => auth()->id(),
+            'start_date' => $validated['start_date'],
+            'end_date' => $validated['end_date'],
+            'reason' => $validated['reason'],
+            'photo_path' => $photoPath,
+            'status' => 'pending',
+        ]);
+
+        return redirect()->route('trainer.leaves.create')
+            ->with('success', 'Pengajuan izin terkirim dan menunggu persetujuan admin.');
     }
 }
